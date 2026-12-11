@@ -139,10 +139,52 @@ nodeInitializerJobNamespace: ""
 # initializer Jobs to bypass the restricted policy bundle.
 kyvernoPolicyException:
   enabled: true
-  policyName: kyverno-policies-3.8.2
-  ruleNames:
-    - psp-restricted
-    - autogen-psp-restricted
+  # One entry per ClusterPolicy (metadata.name) in the kyverno-policies bundle,
+  # listing the rule names (base and autogen-*) that fire for Pods and Jobs.
+  policies:
+    - policyName: disallow-capabilities
+      ruleNames:
+        - adding-capabilities
+        - autogen-adding-capabilities
+        - autogen-cronjob-adding-capabilities
+    - policyName: disallow-capabilities-strict
+      ruleNames:
+        - require-drop-all
+        - adding-capabilities-strict
+        - autogen-require-drop-all
+        - autogen-adding-capabilities-strict
+        - autogen-cronjob-require-drop-all
+        - autogen-cronjob-adding-capabilities-strict
+    - policyName: disallow-host-namespaces
+      ruleNames:
+        - host-namespaces
+        - autogen-host-namespaces
+        - autogen-cronjob-host-namespaces
+    - policyName: disallow-privilege-escalation
+      ruleNames:
+        - privilege-escalation
+        - autogen-privilege-escalation
+        - autogen-cronjob-privilege-escalation
+    - policyName: disallow-privileged-containers
+      ruleNames:
+        - privileged-containers
+        - autogen-privileged-containers
+        - autogen-cronjob-privileged-containers
+    - policyName: caas-disallow-privileged-containers
+      ruleNames:
+        - privileged-containers
+        - autogen-privileged-containers
+        - autogen-cronjob-privileged-containers
+    - policyName: require-run-as-nonroot
+      ruleNames:
+        - run-as-non-root
+        - autogen-run-as-non-root
+        - autogen-cronjob-run-as-non-root
+    - policyName: restrict-seccomp-strict
+      ruleNames:
+        - check-seccomp-strict
+        - autogen-check-seccomp-strict
+        - autogen-cronjob-check-seccomp-strict
 
 # Optional CIDR exclusions for the generated node-local egress policies.
 # Defaults include the standard Kubernetes Service ClusterIP range.

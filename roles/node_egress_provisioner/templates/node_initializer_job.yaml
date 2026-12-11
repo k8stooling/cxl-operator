@@ -85,6 +85,10 @@ spec:
               ip link set eth1 up
               ip addr replace "${ETH1_IP}/${PREFIX_LEN}" dev eth1
 
+              # The gateway is only reachable once the connected subnet route
+              # exists in table 100; without it the kernel rejects the default
+              # route with "Nexthop has invalid gateway".
+              ip route replace "${CIDR_BLOCK}" dev eth1 scope link table 100
               ip route replace default via "${ETH1_GW}" dev eth1 table 100
               if ! ip rule show | grep -q "from ${ETH1_IP} lookup 100"; then
                 ip rule add from "${ETH1_IP}" lookup 100

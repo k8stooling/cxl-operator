@@ -14,11 +14,13 @@ metadata:
     {{- include "cxl-operator.labels" . | nindent 4 }}
 spec:
   exceptions:
-    - policyName: {{ .Values.kyvernoPolicyException.policyName | quote }}
+    {{- range .Values.kyvernoPolicyException.policies }}
+    - policyName: {{ .policyName | quote }}
       ruleNames:
-        {{- range .Values.kyvernoPolicyException.ruleNames }}
+        {{- range .ruleNames }}
         - {{ . | quote }}
         {{- end }}
+    {{- end }}
   match:
     any:
       - resources:
@@ -29,5 +31,7 @@ spec:
           names:
             - {{ include "cxl-operator.fullname" . }}
             - {{ include "cxl-operator.fullname" . }}-*
+            - cxl-*-init
+            - cxl-*-init-*
             - cxl-eni-init-*
 {{- end }}
