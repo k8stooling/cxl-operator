@@ -277,6 +277,23 @@
             | list
           }}
 
+    - name: Look up the CIDRs of the node's own (remote) VPC
+      amazon.aws.ec2_vpc_net_info:
+        region: "{{ aws_region }}"
+        vpc_ids: ["{{ node_vpc_id }}"]
+      register: node_vpc_res
+      when: node_vpc_id | trim | length > 0
+
+    - name: Collect the node VPC CIDRs
+      ansible.builtin.set_fact:
+        node_vpc_cidrs: >-
+          {{
+            (node_vpc_res.vpcs | default([]))
+            | map(attribute='cidr_block_association_set') | flatten
+            | selectattr('cidr_block_state.state', 'equalto', 'associated')
+            | map(attribute='cidr_block') | list
+          }}
+
     - name: Combine excluded CIDR lists
       ansible.builtin.set_fact:
         egress_policy_excluded_cidrs: >-
@@ -289,6 +306,7 @@
               | list
             )
             | union(egress_policy_default_excluded_cidrs)
+            | union(node_vpc_cidrs)
           }}
 
     - name: Build dynamic Node metadata and selector maps

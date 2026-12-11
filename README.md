@@ -181,6 +181,74 @@ spec:
         value: "true"
 ```
 
+## cxl-routing-agent (ingress NLB health on secondary ENIs)
+
+Pods on a secondary ENI can fail NLB health checks when the probe comes from a peered VPC. Cilium only installs per-pod rules `from <podIP> to <node VPC CIDR> lookup <T>`, so replies to the peer CIDR leave through the main table and the wrong ENI. The `cxl-routing-agent` DaemonSet mirrors each Cilium pod rule onto the peer CIDR, using the same table, at `pref 1500`. It reconciles every 5 s, so there is no watch. Mirror rules live in the kernel, survive pod deletion, and vanish on node reboot until the DaemonSet restarts.
+
+It is deployed by the `deploy_cxl_operator` role (`systems-manage/roles/deploy_cxl_operator`), tag `cxl-routing-agent`. The role creates:
+
+- a Kyverno `PolicyException` in `caas` (the agent needs `hostNetwork`, root, `NET_ADMIN`, which the cluster policies block);
+- a ConfigMap `cxl-routing-agent-script` holding the reconcile script;
+- a DaemonSet `cxl-routing-agent-<netzone>` selected by `cxl.io/netzone`, using the upstream Cilium image pinned by digest.
+
+Currently only `vpn-milan` is configured (node CIDR `10.1.192.0/18`, peer `100.66.32.0/24`). Add other netzones (`vpn-ratingen`, `digital-pt`) only after verifying they need it.
+
+Example ConfigMap and DaemonSet (rendered; the role templates are the source of truth):
+
+```yaml
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: cxl-routing-agent-script
+  namespace: caas
+data:
+  agent.sh: |
+    # contents of systems-manage/roles/deploy_cxl_operator/files/cxl-routing-agent.sh
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: cxl-routing-agent-vpn-milan
+  namespace: caas
+spec:
+  selector:
+    matchLabels: {app.kubernetes.io/name: cxl-routing-agent, cxl.io/netzone: vpn-milan}
+  updateStrategy:
+    type: RollingUpdate
+    rollingUpdate: {maxUnavailable: 1}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: cxl-routing-agent, cxl.io/netzone: vpn-milan}
+    spec:
+      hostNetwork: true
+      nodeSelector: {cxl.io/netzone: vpn-milan}
+      tolerations: [{operator: Exists}]
+      priorityClassName: system-node-critical
+      terminationGracePeriodSeconds: 5
+      containers:
+        - name: agent
+          image: quay.io/cilium/cilium:v1.20.2@sha256:2939231d0d3e3ebddcd80fffa168b7ddcc78fdf0dc864d1c8c126ff523c54f01
+          command: ["/bin/sh", "/scripts/agent.sh"]
+          env:
+            - {name: NODE_VPC_CIDR, value: "10.1.192.0/18"}
+            - {name: PEER_CIDRS, value: "100.66.32.0/24"}
+            - {name: RULE_PREF, value: "1500"}
+            - {name: RECONCILE_INTERVAL, value: "5"}
+          securityContext:
+            runAsUser: 0
+            capabilities: {add: [NET_ADMIN]}
+          resources:
+            requests: {cpu: 10m, memory: 32Mi}
+            limits: {memory: 64Mi}
+          volumeMounts:
+            - {name: script, mountPath: /scripts, readOnly: true}
+      volumes:
+        - name: script
+          configMap: {name: cxl-routing-agent-script, defaultMode: 0755}
+```
+
+Verify: `kubectl -n caas get ds,pods -l app.kubernetes.io/name=cxl-routing-agent -o wide`, then `kubectl -n caas logs <pod>`. The summary line must show `cilium_pod_rules` > 0. Nodes with no pod rules run the agent and do nothing.
+
 ## Development
 
 ```bash

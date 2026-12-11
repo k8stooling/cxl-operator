@@ -194,6 +194,8 @@ egressPolicyDefaultExcludedCidrs:
   - 10.96.0.0/12
 egressPolicyExcludedCidrs:
   - 172.20.0.0/16
+# The CIDRs of each proxy node's own VPC (label cxl.io/vpc-id) are excluded automatically
+# at runtime (ec2:DescribeVpcs), in addition to the lists above.
 
 # Select how workloads are bound to node-local egress policies.
 # - pod-label: the legacy model; the operator patches Pods with cxl.io/egress-gw.
